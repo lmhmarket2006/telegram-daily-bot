@@ -59,8 +59,14 @@ SCHEDULE = {
 }
 
 # ============ تخزين بيانات المستخدمين ============
+# جميع المستخدمين الذين استخدموا /start
+all_users = set()  # {chat_id}
+
+# المشتركين في الرسائل المجدولة
 user_subscriptions = {}  # {chat_id: {"active": True, "hours": [8,9,...]}}
-admin_ids = []  # قائمة المشرفيين
+
+# قائمة المشرفيين (أضف رقمك هنا)
+admin_ids = []  # مثال: [123456789]
 
 # ============ تنسيق الرسائل ============
 def format_news_message():
@@ -111,8 +117,20 @@ def format_scheduled_message(hour):
 # ============ أوامر البوت ============
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """أمر البداية /start"""
-    welcome_message = """
-🤖 *مرحباً بك في بوت المحتوى اليومي!*
+    chat_id = update.effective_chat.id
+    user_name = update.effective_chat.first_name or "مستخدم"
+
+    # إضافة المستخدم تلقائياً
+    all_users.add(chat_id)
+
+    # تفعيل الاشتراك تلقائياً
+    if chat_id not in user_subscriptions:
+        user_subscriptions[chat_id] = {"active": True, "hours": list(SCHEDULE.keys())}
+
+    welcome_message = f"""
+🤖 *مرحباً {user_name}!*
+
+✅ أنت الآن مشترك تلقائياً في البوت!
 
 يقدم لك هذا البوت محتوى متنوعاً ومتجدداً كل ساعة:
 
@@ -130,14 +148,14 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 • محتوى ديني في الأوقات المناسبة
 
 📌 *الأوامر المتاحة:*
-/start - بدء البوت
-/subscribe - الاشتراك في الرسائل
+/start - إعادة تشغيل البوت
+/subscribe - تأكيد الاشتراك
 /unsubscribe - إلغاء الاشتراك
 /schedule - عرض جدول الرسائل
-/test - اختبار رسالة
-/settings - الإعدادات
+/test - رسالة تجريبية
+/stats - إحصائيات البوت
 
-🎯 *للاشتراك التلقائي:* /subscribe
+🎯 *لإلغاء الاشتراك:* /unsubscribe
 """
 
     keyboard = [
@@ -238,7 +256,6 @@ async def test_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def send_now_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """إرسال رسالة الآن"""
-    # يمكن للبوت إرسال أي رسالة محددة
     await update.message.reply_text(
         "📤 *تم استلام طلب الإرسال*\n\nجاري إرسال رسالة تجريبية...",
         parse_mode="Markdown"
@@ -248,6 +265,22 @@ async def send_now_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if message:
         await asyncio.sleep(1)
         await update.message.reply_text(message, parse_mode="Markdown")
+
+async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """إحصائيات البوت"""
+    stats_message = f"""
+📊 *إحصائيات البوت*
+
+👥 *إجمالي المستخدمين:* {len(all_users)}
+✅ *المشتركين النشطين:* {len(user_subscriptions)}
+📅 *تاريخ الإحصائيات:* {datetime.now().strftime('%Y-%m-%d %H:%M')}
+
+🕐 *جدول الرسائل:*
+• 15 رسالة مجدولة يومياً
+• من 8 صباحاً حتى 10 مساءً
+• محتوى متنوع ومتجدد
+"""
+    await update.message.reply_text(stats_message, parse_mode="Markdown")
 
 # ============ معالجة الأزرار ============
 async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -278,7 +311,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # ============ جدولة الرسائل (داخل البوت) ============
 async def scheduled_task(application: Application):
-    """مهمة مجدولة لإرسال الرسائل"""
+    """مهمة مجدولة لإرسال الرسائل لجميع المستخدمين"""
     current_hour = datetime.now().hour
     logger.info(f"Checking scheduled message for hour: {current_hour}")
 
@@ -286,29 +319,26 @@ async def scheduled_task(application: Application):
         message = format_scheduled_message(current_hour)
 
         if message:
-            # إرسال لجميع المشتركين
-            for chat_id in user_subscriptions.keys():
-                if user_subscriptions[chat_id]["active"]:
-                    try:
-                        await application.bot.send_message(
-                            chat_id=chat_id,
-                            text=message,
-                            parse_mode="Markdown"
-                        )
-                        logger.info(f"Sent scheduled message to {chat_id}")
-                    except Exception as e:
-                        logger.error(f"Failed to send message to {chat_id}: {e}")
+            # عدد الرسائل المرسلة
+            sent_count = 0
+            failed_count = 0
 
-            # إرسال للمطور/المشرف
-            for admin_id in admin_ids:
+            # إرسال لجميع المستخدمين
+            for chat_id in all_users:
                 try:
                     await application.bot.send_message(
-                        chat_id=admin_id,
-                        text=f"🔔 *تقرير الإرسال*\n\nالرسالة المقررة للساعة {current_hour}:00 تم إرسالها لـ {len(user_subscriptions)} مشترك",
+                        chat_id=chat_id,
+                        text=message,
                         parse_mode="Markdown"
                     )
-                except:
-                    pass
+                    sent_count += 1
+                    logger.info(f"Sent scheduled message to {chat_id}")
+                except Exception as e:
+                    logger.error(f"Failed to send message to {chat_id}: {e}")
+                    failed_count += 1
+
+            # إرسال تقرير للمطور/المشرف
+            logger.info(f"📊 Sent: {sent_count} | Failed: {failed_count} | Total users: {len(all_users)}")
 
 # ============ تشغيل البوت ============
 async def post_init(application: Application):
@@ -355,6 +385,7 @@ def main():
     application.add_handler(CommandHandler("unsubscribe", unsubscribe_command))
     application.add_handler(CommandHandler("test", test_command))
     application.add_handler(CommandHandler("sendnow", send_now_command))
+    application.add_handler(CommandHandler("stats", stats_command))
 
     # معالج الأزرار
     application.add_handler(MessageHandler(filters.ALL, button_callback))

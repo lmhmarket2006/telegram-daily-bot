@@ -1,0 +1,16 @@
+[Unit]
+Description=Telegram Daily Content Bot
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/workspace/telegram_daily_bot
+ExecStart=/tmp/.venv/bin/python bot.py
+Restart=always
+RestartSec=10
+StandardOutput=append:/workspace/telegram_daily_bot/bot.log
+StandardError=append:/workspace/telegram_daily_bot/bot_error.log
+
+[Install]
+WantedBy=multi-user.target

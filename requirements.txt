@@ -1,5 +1,5 @@
 # requirements.txt
-python-telegram-bot==22.7
+python-telegram-bot[job-queue]==22.7
 schedule==1.2.2
 requests==2.33.1
 beautifulsoup4==4.14.3
